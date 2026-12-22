@@ -1,4 +1,4 @@
-# Digital Logic Vending Machine
+# Digital Logic Vending Machine (KiCad)
 
 ## Overview
 Hardware schematic and documentation for a digital logic vending machine circuit designed in **KiCad**, complete with custom symbol libraries, schematic exports, and a full Bill of Materials (`BOM.csv`).
