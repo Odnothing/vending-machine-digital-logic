@@ -1,0 +1,255 @@
+-- ============================================================================
+-- Nea'ma: Food Resource Network Database System
+-- 01_schema_ddl.sql — Table Creation & Constraints (T-SQL / SQL Server)
+-- ============================================================================
+CREATE DATABASE FoodResourceNetwork;
+GO
+USE FoodResourceNetwork;
+GO
+
+-- Partner & Food Catalogue
+CREATE TABLE PARTNER_ (
+    PARTNER_ID INT,
+    PARTNER_NAME VARCHAR(30),
+    EMAIL VARCHAR(50),
+    CITY VARCHAR(20),
+    STREET VARCHAR(30),
+    POSTAL_CODE INT,
+    CONSTRAINT PARTNER_ID_PK PRIMARY KEY (PARTNER_ID)
+);
+
+CREATE TABLE PARTNER_PHONE (
+    PARTNER_ID INT,
+    PHONE_NUMBER INT,
+    CONSTRAINT PARTNER_ID_FK FOREIGN KEY (PARTNER_ID) REFERENCES PARTNER_(PARTNER_ID)
+);
+
+CREATE TABLE DONOR (
+    DONOR_ID INT,
+    FOOD_LICENSE_NO INT,
+    DONOR_TYPE VARCHAR(20),
+    CONSTRAINT DONOR_ID_FK FOREIGN KEY (DONOR_ID) REFERENCES PARTNER_(PARTNER_ID)
+);
+
+CREATE TABLE RECIPIENT (
+    RECIPIENT_ID INT,
+    CHARITY_REG_NO INT,
+    PEOPLE_SERVED INT,
+    RECIPIENT_TYPE VARCHAR(20),
+    CONSTRAINT RECIPIENT_ID_FK FOREIGN KEY (RECIPIENT_ID) REFERENCES PARTNER_(PARTNER_ID)
+);
+
+CREATE TABLE FOOD_ITEM (
+    FOOD_ITEM_ID INT,
+    ITEM_NAME VARCHAR(20),
+    CATEGORY VARCHAR(15),
+    STORAGE_TYPE VARCHAR(10),
+    UNIT INT,
+    CONSTRAINT FOOD_ITEM_ID_PK PRIMARY KEY (FOOD_ITEM_ID)
+);
+GO
+
+-- Warehouses & Employees
+CREATE TABLE dbo.WAREHOUSE (
+    WarehouseID INT NOT NULL,
+    WarehouseName NVARCHAR(100) NOT NULL,
+    Location NVARCHAR(150) NOT NULL,
+    CapacityKg DECIMAL(10, 2) NOT NULL,
+    HasColdStorage BIT NOT NULL,
+    ManagerID INT NULL,
+    CONSTRAINT PK_WAREHOUSE PRIMARY KEY (WarehouseID)
+);
+
+CREATE TABLE dbo.EMPLOYEE (
+    EmployeeID INT NOT NULL,
+    Name NVARCHAR(100) NOT NULL,
+    JobType NVARCHAR(30) NOT NULL,
+    HireDate DATE NOT NULL,
+    Salary DECIMAL(10, 2) NOT NULL,
+    WarehouseID INT NOT NULL,
+    SupervisorID INT NULL,
+    CONSTRAINT PK_EMPLOYEE PRIMARY KEY (EmployeeID),
+    CONSTRAINT FK_EMPLOYEE_WAREHOUSE FOREIGN KEY (WarehouseID) REFERENCES dbo.WAREHOUSE(WarehouseID),
+    CONSTRAINT FK_EMPLOYEE_SUPERVISOR FOREIGN KEY (SupervisorID) REFERENCES dbo.EMPLOYEE(EmployeeID)
+);
+
+CREATE TABLE dbo.WAREHOUSE_MANAGER (
+    EmployeeID INT NOT NULL,
+    ApprovalLimitKg DECIMAL(10, 2) NOT NULL,
+    CONSTRAINT PK_WAREHOUSE_MANAGER PRIMARY KEY (EmployeeID),
+    CONSTRAINT FK_WAREHOUSE_MANAGER_EMPLOYEE FOREIGN KEY (EmployeeID) REFERENCES dbo.EMPLOYEE(EmployeeID)
+);
+
+CREATE TABLE dbo.QUALITY_INSPECTOR (
+    EmployeeID INT NOT NULL,
+    InspectorLicenseNo NVARCHAR(40) NULL,
+    LicenseExpiry DATE NULL,
+    CONSTRAINT PK_QUALITY_INSPECTOR PRIMARY KEY (EmployeeID),
+    CONSTRAINT FK_QUALITY_INSPECTOR_EMPLOYEE FOREIGN KEY (EmployeeID) REFERENCES dbo.EMPLOYEE(EmployeeID)
+);
+GO
+
+-- Volunteers, Donations & Pickups
+CREATE TABLE dbo.VOLUNTEER (
+    VolunteerID INT PRIMARY KEY,
+    FirstName VARCHAR(50) NOT NULL,
+    LastName VARCHAR(50) NOT NULL,
+    Phone VARCHAR(15),
+    DateOfBirth DATE,
+    HasDriverLicense BIT,
+    WarehouseID INT NOT NULL,
+    CONSTRAINT FK_VOLUNTEER_WAREHOUSE FOREIGN KEY (WarehouseID) REFERENCES dbo.WAREHOUSE(WarehouseID)
+);
+
+CREATE TABLE AvailableDay (
+    VolunteerID INT,
+    AvailableDay VARCHAR(20),
+    PRIMARY KEY (VolunteerID, AvailableDay),
+    FOREIGN KEY (VolunteerID) REFERENCES VOLUNTEER(VolunteerID)
+);
+
+CREATE TABLE Donation (
+    DonationID INT PRIMARY KEY,
+    [Status] VARCHAR(50),
+    DonationDate DATE,
+    DonorID INT NOT NULL,
+    CONSTRAINT FK_DONATION_Donor FOREIGN KEY (DonorID) REFERENCES DONOR(DONOR_ID)
+);
+
+CREATE TABLE Pickup (
+    PickupID INT PRIMARY KEY,
+    ScheduledAt DATETIME,
+    CompletedAt DATETIME,
+    VehiclePlate VARCHAR(20),
+    VolunteerID INT NOT NULL,
+    DonationID INT NOT NULL,
+    CONSTRAINT FK_Pickup_Volunteer FOREIGN KEY (VolunteerID) REFERENCES VOLUNTEER(VolunteerID),
+    CONSTRAINT FK_Pickup_Donation FOREIGN KEY (DonationID) REFERENCES Donation(DonationID)
+);
+
+CREATE TABLE DonationItem (
+    ItemNo INT,
+    DonationID INT NOT NULL,
+    FoodItemID INT NOT NULL,
+    Quantity INT,
+    ExpiryDate DATE,
+    CONSTRAINT PK_DonationItem PRIMARY KEY (ItemNo, DonationID),
+    CONSTRAINT FK_DonationItem_Donation FOREIGN KEY (DonationID) REFERENCES Donation(DonationID),
+    CONSTRAINT FK_DonationItem_FoodItem FOREIGN KEY (FoodItemID) REFERENCES FOOD_ITEM(FOOD_ITEM_ID)
+);
+
+CREATE TABLE DonationItemAudit (
+    ItemNo INT,
+    DonationID INT,
+    ExpiryDate DATE
+);
+GO
+
+-- Inventory Lots, Food Requests & Distributions
+CREATE TABLE INVENTORY_LOT (
+    WarehouseID INT NOT NULL,
+    LotNo INT NOT NULL,
+    DonationID INT NOT NULL,
+    ItemNo INT NOT NULL,
+    QuantityOnHand INT NOT NULL,
+    ReceivedDate DATE NOT NULL,
+    StorageZone VARCHAR(10) NOT NULL,
+    InspectorID INT NULL,
+    InspectionDate DATE NULL,
+    Result VARCHAR(10) NULL,
+    CONSTRAINT lot_pk PRIMARY KEY (WarehouseID, LotNo),
+    CONSTRAINT lot_warehouse_fk FOREIGN KEY (WarehouseID) REFERENCES WAREHOUSE(WarehouseID),
+    CONSTRAINT lot_donationitem_fk FOREIGN KEY (ItemNo, DonationID) REFERENCES DonationItem(ItemNo, DonationID),
+    CONSTRAINT lot_inspector_fk FOREIGN KEY (InspectorID) REFERENCES QUALITY_INSPECTOR(EmployeeID)
+);
+
+CREATE TABLE FOOD_REQUEST (
+    RequestID INT NOT NULL,
+    RecipientID INT NOT NULL,
+    FoodItemID INT NOT NULL,
+    QuantityNeeded INT NOT NULL,
+    Priority VARCHAR(10) NOT NULL,
+    Status VARCHAR(20) NOT NULL,
+    RequestDate DATE NOT NULL,
+    NeededBy DATE NOT NULL,
+    ApprovedBy INT,
+    CONSTRAINT fr_pk PRIMARY KEY (RequestID),
+    CONSTRAINT fr_recipient_fk FOREIGN KEY (RecipientID) REFERENCES RECIPIENT(RECIPIENT_ID),
+    CONSTRAINT fr_fooditem_fk FOREIGN KEY (FoodItemID) REFERENCES FOOD_ITEM(FOOD_ITEM_ID),
+    CONSTRAINT fr_approver_fk FOREIGN KEY (ApprovedBy) REFERENCES WAREHOUSE_MANAGER(EmployeeID)
+);
+
+CREATE TABLE DISTRIBUTION (
+    DistributionID INT NOT NULL,
+    RequestID INT NOT NULL,
+    VolunteerID INT NOT NULL,
+    DispatchDate DATE NOT NULL,
+    DeliveredAt DATE,
+    ReceivedBy VARCHAR(100),
+    CONSTRAINT dist_pk PRIMARY KEY (DistributionID),
+    CONSTRAINT dist_request_fk FOREIGN KEY (RequestID) REFERENCES FOOD_REQUEST(RequestID),
+    CONSTRAINT dist_volunteer_fk FOREIGN KEY (VolunteerID) REFERENCES VOLUNTEER(VolunteerID)
+);
+
+CREATE TABLE INCLUDES (
+    DistributionID INT NOT NULL,
+    WarehouseID INT NOT NULL,
+    LotNo INT NOT NULL,
+    QuantityShipped INT NOT NULL,
+    CONSTRAINT inc_pk PRIMARY KEY (DistributionID, WarehouseID, LotNo),
+    CONSTRAINT inc_distribution_fk FOREIGN KEY (DistributionID) REFERENCES DISTRIBUTION(DistributionID),
+    CONSTRAINT inc_lot_fk FOREIGN KEY (WarehouseID, LotNo) REFERENCES INVENTORY_LOT(WarehouseID, LotNo)
+);
+GO
+
+-- ALTER TABLE Constraints & Business Rules
+ALTER TABLE PARTNER_ ALTER COLUMN PARTNER_NAME NVARCHAR(100);
+ALTER TABLE PARTNER_ ADD CONSTRAINT UNIQUE_EMAIL UNIQUE (EMAIL);
+ALTER TABLE PARTNER_ ALTER COLUMN POSTAL_CODE VARCHAR(5);
+ALTER TABLE DONOR ALTER COLUMN FOOD_LICENSE_NO INT NOT NULL;
+ALTER TABLE RECIPIENT ADD CONSTRAINT CHARITY_REG_NO_U UNIQUE (CHARITY_REG_NO);
+ALTER TABLE RECIPIENT ADD CONSTRAINT PEOPLE_SERVED_CHK CHECK (PEOPLE_SERVED > 0);
+ALTER TABLE FOOD_ITEM ADD CONSTRAINT STORAGE_TYPE_D DEFAULT 'AMBIENT' FOR STORAGE_TYPE,
+    CONSTRAINT CHK_STORAGE_TYPE CHECK (STORAGE_TYPE IN ('AMBIENT', 'FROZEN', 'CHILLED'));
+
+ALTER TABLE dbo.WAREHOUSE ADD CONSTRAINT FK_WAREHOUSE_MANAGER FOREIGN KEY (ManagerID) REFERENCES dbo.WAREHOUSE_MANAGER(EmployeeID);
+ALTER TABLE dbo.WAREHOUSE ADD CONSTRAINT CK_WAREHOUSE_Capacity CHECK (CapacityKg > 0);
+ALTER TABLE dbo.EMPLOYEE ADD CONSTRAINT CK_EMPLOYEE_JobType CHECK (JobType IN ('Manager', 'Inspector', 'Staff'));
+ALTER TABLE dbo.EMPLOYEE ADD CONSTRAINT CK_EMPLOYEE_Salary CHECK (Salary > 0);
+ALTER TABLE dbo.EMPLOYEE ADD CONSTRAINT CK_EMPLOYEE_NoSelfSupervision CHECK (SupervisorID IS NULL OR SupervisorID <> EmployeeID);
+ALTER TABLE dbo.WAREHOUSE_MANAGER ADD CONSTRAINT CK_WAREHOUSE_MANAGER_ApprovalLimit CHECK (ApprovalLimitKg > 0);
+ALTER TABLE dbo.QUALITY_INSPECTOR ALTER COLUMN InspectorLicenseNo NVARCHAR(40) NOT NULL;
+ALTER TABLE dbo.QUALITY_INSPECTOR ALTER COLUMN LicenseExpiry DATE NOT NULL;
+ALTER TABLE dbo.QUALITY_INSPECTOR ADD CONSTRAINT UQ_QUALITY_INSPECTOR_License UNIQUE (InspectorLicenseNo);
+
+ALTER TABLE Donation ADD CONSTRAINT DF_Donation_Status DEFAULT 'Pending' FOR [Status];
+ALTER TABLE Donation ADD CONSTRAINT CK_Donation_Status CHECK ([Status] IN ('Pending', 'Scheduled', 'Collected', 'Cancelled'));
+ALTER TABLE Pickup ADD CONSTRAINT UQ_Pickup_Donation UNIQUE (DonationID);
+ALTER TABLE Pickup ADD CONSTRAINT CK_Pickup_Dates CHECK (CompletedAt IS NULL OR CompletedAt >= ScheduledAt);
+ALTER TABLE DonationItem ALTER COLUMN Quantity DECIMAL(10, 2);
+ALTER TABLE DonationItem ADD CONSTRAINT CK_DonationItem_Quantity CHECK (Quantity > 0);
+ALTER TABLE AvailableDay ADD CONSTRAINT CK_AvailableDay_Day CHECK (AvailableDay IN ('Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'));
+
+ALTER TABLE INVENTORY_LOT ALTER COLUMN QuantityOnHand DECIMAL(10, 2);
+ALTER TABLE INVENTORY_LOT ADD CONSTRAINT lot_qty_check CHECK (QuantityOnHand >= 0);
+ALTER TABLE INVENTORY_LOT ADD CONSTRAINT lot_result_check CHECK (Result IN ('Pass', 'Fail'));
+ALTER TABLE INVENTORY_LOT ADD CONSTRAINT lot_inspection_check CHECK (
+    (InspectorID IS NULL AND InspectionDate IS NULL AND Result IS NULL)
+    OR (InspectorID IS NOT NULL AND InspectionDate IS NOT NULL AND Result IS NOT NULL AND InspectionDate >= ReceivedDate)
+);
+ALTER TABLE INVENTORY_LOT ADD CONSTRAINT lot_zone_check CHECK (StorageZone IN ('Ambient', 'Chilled', 'Frozen'));
+ALTER TABLE INVENTORY_LOT ADD CONSTRAINT lot_zone_default DEFAULT 'Ambient' FOR StorageZone;
+
+ALTER TABLE FOOD_REQUEST ADD CONSTRAINT fr_priority_chk CHECK (Priority IN ('Low', 'Normal', 'Urgent'));
+ALTER TABLE FOOD_REQUEST ADD CONSTRAINT fr_priority_df DEFAULT 'Normal' FOR Priority;
+ALTER TABLE FOOD_REQUEST ADD CONSTRAINT fr_dates_chk CHECK (NeededBy >= RequestDate);
+ALTER TABLE FOOD_REQUEST ALTER COLUMN QuantityNeeded DECIMAL(10, 2) NOT NULL;
+ALTER TABLE FOOD_REQUEST ADD CONSTRAINT fr_quantity_chk CHECK (QuantityNeeded > 0);
+ALTER TABLE FOOD_REQUEST ADD CONSTRAINT fr_status_chk CHECK (Status IN ('Pending', 'Approved', 'Rejected', 'Partially Fulfilled', 'Fulfilled'));
+ALTER TABLE FOOD_REQUEST ADD CONSTRAINT fr_status_df DEFAULT 'Pending' FOR Status;
+ALTER TABLE FOOD_REQUEST ADD CONSTRAINT fr_approval_chk CHECK (Status IN ('Pending', 'Rejected') OR ApprovedBy IS NOT NULL);
+ALTER TABLE DISTRIBUTION ADD CONSTRAINT dist_delivery_chk CHECK (DeliveredAt >= DispatchDate);
+ALTER TABLE DISTRIBUTION ALTER COLUMN ReceivedBy NVARCHAR(100);
+ALTER TABLE INCLUDES ALTER COLUMN QuantityShipped DECIMAL(10, 2) NOT NULL;
+ALTER TABLE INCLUDES ADD CONSTRAINT inc_quantity_chk CHECK (QuantityShipped > 0);
+GO
