@@ -1,0 +1,3 @@
+(sym_lib_table
+  (lib (name "VendingMachine")(type "KiCad")(uri "${KIPRJMOD}/VendingMachine.kicad_sym")(options "")(descr "P02 vending machine symbols"))
+)
